@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026년 스마트 일정 관리</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700&display=swap');
+        body { font-family: 'Pretendard', sans-serif; }
+        /* 팝업 배경 블러 효과 */
+        .modal-overlay { background-color: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px); }
+        /* 삭제 버튼 호버 효과 */
+        .event-item:hover .delete-btn { opacity: 1; }
+        .delete-btn { opacity: 0; transition: opacity 0.2s; }
+        /* 스크롤바 디자인 */
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <div class="max-w-6xl mx-auto py-8 px-4">
+        <!-- 상단 헤더 섹션 -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between bg-white p-6 rounded-t-2xl border border-slate-200 shadow-sm gap-4">
+            <div class="flex items-center gap-4">
+                <div class="bg-indigo-600 p-3 rounded-xl text-white shadow-lg shadow-indigo-200">
+                    <i data-lucide="calendar-check"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight text-slate-900">2026 스케줄러</h1>
+                    <p class="text-sm text-slate-500 font-medium">날짜를 클릭하여 일정을 관리하세요</p>
+                </div>
+            </div>
+
+            <!-- 월 이동 컨트롤 -->
+            <div class="flex items-center bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+                <button onclick="changeMonth(-1)" class="p-2 hover:bg-white hover:shadow-sm rounded-lg transition-all text-slate-600">
+                    <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                </button>
+                <div id="monthDisplay" class="px-6 font-bold text-lg min-w-[160px] text-center text-slate-800">1월 (January)</div>
+                <button onclick="changeMonth(1)" class="p-2 hover:bg-white hover:shadow-sm rounded-lg transition-all text-slate-600">
+                    <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 달력 그리드 영역 -->
+        <div class="bg-white border-x border-b border-slate-200 rounded-b-2xl shadow-sm overflow-hidden">
+            <!-- 요일 표시 -->
+            <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
+                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-red-500">일</div>
+                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-400">월</div>
+                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-400">화</div>
+                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-400">수</div>
+                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-400">목</div>
+                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-400">금</div>
+                <div class="py-3 text-center text-xs font-bold uppercase tracking-wider text-indigo-500">토</div>
+            </div>
+            
+            <!-- 날짜 그리드 (자바스크립트에서 생성) -->
+            <div id="daysGrid" class="grid grid-cols-7"></div>
+        </div>
+
+        <!-- 하단 설명 -->
+        <div class="mt-6 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs font-medium text-slate-400">
+            <div class="flex gap-6">
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-red-400"></span>
+                    <span>공휴일 / 일요일</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-indigo-500"></span>
+                    <span>개인 일정</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-1">
+                <i data-lucide="mouse-pointer-2" class="w-3 h-3"></i>
+                <span>날짜 칸을 누르면 입력창이 나타납니다.</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 일정 입력 팝업 (모달) - 기본값은 hidden -->
+    <div id="eventModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-overlay" onclick="handleOverlayClick(event)">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200 animate-in fade-in zoom-in duration-200">
+            <!-- 팝업 헤더 -->
+            <div class="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50/50">
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-100 p-2 rounded-lg text-indigo-600">
+                        <i data-lucide="plus" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 id="modalDateTitle" class="text-lg font-bold text-slate-800 leading-none mb-1">날짜</h3>
+                        <p class="text-xs text-slate-400 font-medium">새로운 일정을 추가하세요</p>
+                    </div>
+                </div>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 hover:bg-white p-2 rounded-full transition-all border border-transparent hover:border-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <!-- 팝업 본문 -->
+            <div class="p-6">
+                <div class="space-y-5">
+                    <!-- 입력 필드 -->
+                    <div>
+                        <input type="text" id="eventInput" 
+                            class="w-full border-2 border-slate-100 rounded-xl px-4 py-3 focus:border-indigo-500 outline-none transition-all text-slate-700 placeholder:text-slate-300 font-medium" 
+                            placeholder="내용을 입력하고 Enter를 누르세요"
+                            onkeypress="if(event.key === 'Enter') saveEvent()">
+                    </div>
+
+                    <!-- 저장된 목록 영역 -->
+                    <div id="modalListSection">
+                        <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-3">저장된 일정</h4>
+                        <div id="modalEventList" class="space-y-2 max-h-48 overflow-y-auto pr-1 custom-scroll">
+                            <!-- JS에서 일정 목록 삽입 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 팝업 하단 버튼 -->
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex gap-2">
+                <button onclick="saveEvent()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-bold shadow-md shadow-indigo-100 transition-all">
+                    저장하기
+                </button>
+                <button onclick="closeModal()" class="flex-1 bg-white border border-slate-200 text-slate-600 py-2.5 rounded-xl font-bold hover:bg-slate-100 transition-all">
+                    취소
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 2026 공휴일 정보
+        const HOLIDAYS_2026 = {
+            '01-01': '신정', '02-16': '설날 연휴', '02-17': '설날', '02-18': '설날 연휴',
+            '03-01': '삼일절', '03-02': '대체공휴일', '05-05': '어린이날', '05-24': '부처님 오신 날',
+            '05-25': '대체공휴일', '06-06': '현충일', '08-15': '광복절', '08-17': '대체공휴일',
+            '09-24': '추석 연휴', '09-25': '추석', '09-26': '추석 연휴', '10-03': '개천절',
+            '10-05': '대체공휴일', '10-09': '한글날', '12-25': '성탄절'
+        };
+
+        const MONTH_NAMES = [
+            '1월 (January)', '2월 (February)', '3월 (March)', '4월 (April)',
+            '5월 (May)', '6월 (June)', '7월 (July)', '8월 (August)',
+            '9월 (September)', '10월 (October)', '11월 (November)', '12월 (December)'
+        ];
+
+        let currentMonth = 0; // 0-11
+        let selectedDateKey = "";
+        let schedules = JSON.parse(localStorage.getItem('calendar_2026_v2')) || {};
+
+        function init() {
+            renderCalendar();
+            lucide.createIcons();
+        }
+
+        function changeMonth(delta) {
+            currentMonth += delta;
+            if (currentMonth < 0) currentMonth = 11;
+            if (currentMonth > 11) currentMonth = 0;
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('daysGrid');
+            const display = document.getElementById('monthDisplay');
+            grid.innerHTML = '';
+            display.textContent = MONTH_NAMES[currentMonth];
+
+            const year = 2026;
+            const firstDay = new Date(year, currentMonth, 1).getDay();
+            const daysInMonth = new Date(year, currentMonth + 1, 0).getDate();
+
+            // 이전 달 빈 칸
+            for (let i = 0; i < firstDay; i++) {
+                grid.innerHTML += `<div class="h-32 bg-slate-50/40 border-r border-b border-slate-100"></div>`;
+            }
+
+            // 날짜 생성
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dateKey = `${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const holiday = HOLIDAYS_2026[dateKey];
+                const dayOfWeek = (firstDay + d - 1) % 7;
+                const items = schedules[dateKey] || [];
+
+                let colorClass = "text-slate-700";
+                if (dayOfWeek === 0 || holiday) colorClass = "text-red-500";
+                if (dayOfWeek === 6 && !holiday) colorClass = "text-indigo-500";
+
+                const cell = document.createElement('div');
+                cell.className = `h-32 border-r border-b border-slate-100 p-2.5 hover:bg-indigo-50/40 cursor-pointer transition-all flex flex-col gap-1.5 overflow-hidden group`;
+                cell.onclick = () => openModal(dateKey, d);
+
+                cell.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <span class="font-bold text-sm ${colorClass}">${d}</span>
+                        ${holiday ? `<span class="text-[9px] font-bold text-red-400 bg-red-50 px-1 rounded">${holiday}</span>` : ''}
+                    </div>
+                    <div class="flex flex-col gap-1 overflow-hidden">
+                        ${items.slice(0, 3).map(it => `
+                            <div class="bg-indigo-500 text-white text-[9px] px-2 py-0.5 rounded-md shadow-sm truncate font-medium">
+                                ${it}
+                            </div>
+                        `).join('')}
+                        ${items.length > 3 ? `<div class="text-[9px] text-slate-400 font-bold ml-1">+${items.length - 3}개 더</div>` : ''}
+                    </div>
+                    <div class="mt-auto opacity-0 group-hover:opacity-100 transition-all text-[10px] text-indigo-500 font-bold flex items-center gap-1">
+                        <i data-lucide="plus-circle" class="w-3 h-3"></i> 일정 추가
+                    </div>
+                `;
+                grid.appendChild(cell);
+            }
+
+            // 남은 그리드 채우기
+            const totalUsed = firstDay + daysInMonth;
+            const rows = Math.ceil(totalUsed / 7);
+            for (let i = totalUsed; i < rows * 7; i++) {
+                grid.innerHTML += `<div class="h-32 bg-slate-50/40 border-r border-b border-slate-100"></div>`;
+            }
+            lucide.createIcons();
+        }
+
+        // 팝업 열기
+        function openModal(dateKey, day) {
+            selectedDateKey = dateKey;
+            const modal = document.getElementById('eventModal');
+            const title = document.getElementById('modalDateTitle');
+            const input = document.getElementById('eventInput');
+            
+            title.textContent = `2026년 ${currentMonth + 1}월 ${day}일`;
+            input.value = '';
+            
+            // hidden 제거 및 flex 추가로 화면 중앙 정렬
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            
+            setTimeout(() => input.focus(), 100);
+            renderModalList();
+        }
+
+        // 팝업 닫기
+        function closeModal() {
+            const modal = document.getElementById('eventModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // 배경 클릭 시 닫기
+        function handleOverlayClick(e) {
+            if (e.target.id === 'eventModal') closeModal();
+        }
+
+        // 일정 저장
+        function saveEvent() {
+            const input = document.getElementById('eventInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            if (!schedules[selectedDateKey]) schedules[selectedDateKey] = [];
+            schedules[selectedDateKey].push(text);
+            
+            localStorage.setItem('calendar_2026_v2', JSON.stringify(schedules));
+            input.value = '';
+            renderModalList();
+            renderCalendar();
+        }
+
+        // 일정 삭제
+        function deleteEvent(idx) {
+            if (schedules[selectedDateKey]) {
+                schedules[selectedDateKey].splice(idx, 1);
+                if (schedules[selectedDateKey].length === 0) delete schedules[selectedDateKey];
+                localStorage.setItem('calendar_2026_v2', JSON.stringify(schedules));
+                renderModalList();
+                renderCalendar();
+            }
+        }
+
+        // 팝업 내 목록 렌더링
+        function renderModalList() {
+            const list = document.getElementById('modalEventList');
+            const section = document.getElementById('modalListSection');
+            const items = schedules[selectedDateKey] || [];
+            
+            list.innerHTML = '';
+            if (items.length === 0) {
+                section.classList.add('hidden');
+                return;
+            }
+            
+            section.classList.remove('hidden');
+            items.forEach((txt, i) => {
+                const div = document.createElement('div');
+                div.className = "event-item flex justify-between items-center bg-slate-50 border border-slate-100 p-3 rounded-xl hover:bg-indigo-50/50 hover:border-indigo-100 transition-all";
+                div.innerHTML = `
+                    <span class="text-sm text-slate-700 font-semibold">${txt}</span>
+                    <button onclick="deleteEvent(${i})" class="delete-btn text-slate-300 hover:text-red-500 transition-all p-1">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                `;
+                list.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
